@@ -1,0 +1,4 @@
+Brent_Regime,Brent_USD_bbl,Diesel_INR_per_L,ICE_Avg_INR_per_km,EV_Avg_INR_per_km,Not_Shifting_100pct_ICE_Cr,Pragmatic_EV_Shift_Cr,Pragmatic_Savings_Cr,Pragmatic_Savings_Pct,Full_EV_Hub_Network_Cr,Full_EV_Savings_Cr,Full_EV_Savings_Pct
+Normal (<$85 | $80/bbl),80.0,88.0,27.16,17.59,32.22,30.38,1.84,5.72,20.44,11.78,36.56
+Elevated ($85-$110 | $95.33),95.33,101.2,29.96,17.59,35.57,33.17,2.4,6.74,20.44,15.13,42.53
+Critical (>$110 | $115/bbl),115.0,118.8,33.69,17.59,40.04,36.9,3.14,7.84,20.44,19.6,48.95

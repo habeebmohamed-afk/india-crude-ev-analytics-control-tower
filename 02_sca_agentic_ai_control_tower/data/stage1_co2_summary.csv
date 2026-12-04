@@ -1,0 +1,5 @@
+Scenario,Total_WTW_CO2_Tonnes,Change_vs_ICE_Tonnes,Change_vs_ICE_Pct
+Not Shifting (100% Diesel ICE - WTW),8227.15,0.0,0.0
+"Pragmatic EV Shift (<=280 km EV, Grid)",7878.11,-349.04,-4.24
+"Full Hub-Enabled EV (100% EV, Grid)",5764.51,-2462.65,-29.93
+Full EV + Solar-Linked Hubs (50% PPA),2882.25,-5344.9,-64.97

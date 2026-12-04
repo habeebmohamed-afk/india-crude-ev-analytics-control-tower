@@ -1,0 +1,285 @@
+{
+  "name": "SCA CIA4 \u2014 Indian Fleet Electrification Agentic AI Control Tower",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sca-cia4-control-tower",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "stage1-webhook",
+      "name": "Stage 1: Webhook Trigger (Shipment Intake)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        380
+      ],
+      "webhookId": "sca-cia4-control-tower"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body || $input.first().json;\n\nconst shipment_id = String(raw.shipment_id || 'IND-SHP-UNKNOWN');\nconst corridor_name = String(raw.corridor_name || 'Indian Corridor');\nconst corridor_km = Number(raw.corridor_km || 0);\nconst lph = Number(raw.fuel_consumption_rate_lph || 5.0);\nconst traffic = Number(raw.traffic_congestion_level || 5.0);\nconst delay_prob = Number(raw.delay_probability || 0);\nconst disruption = Number(raw.disruption_likelihood_score || 0);\nconst dataset_risk_class = String(raw.dataset_risk_class || 'Moderate Risk');\nconst brent = Number(raw.brent_crude_usd || 95.33);\nconst usdinr = Number(raw.usd_inr_rate || 92.53);\n\nlet brent_regime = 'NORMAL';\nlet diesel_inr_per_l = 88.0;\nlet diesel_surcharge_pct = 0;\n\nif (brent > 110.0) {\n  brent_regime = 'CRITICAL';\n  diesel_inr_per_l = 118.8;\n  diesel_surcharge_pct = 35;\n} else if (brent >= 85.0) {\n  brent_regime = 'ELEVATED';\n  diesel_inr_per_l = 101.2;\n  diesel_surcharge_pct = 15;\n}\n\nconst kmpl = Math.max(3.2, Math.min(5.2, 5.2 - (lph - 5.0) * (2.0 / 15.0)));\nconst diesel_liters = corridor_km / kmpl;\nconst ice_cost_inr = Number((diesel_liters * diesel_inr_per_l + corridor_km * 8.50).toFixed(2));\nconst ice_cpk_inr = Number((ice_cost_inr / Math.max(corridor_km, 1)).toFixed(2));\n\nconst ev_kwh_per_km_opex = 0.85 * (1.0 + 0.15 * (traffic / 10.0));\nconst ev_cost_inr = Number((corridor_km * (ev_kwh_per_km_opex * 10.50 + 8.00)).toFixed(2));\nconst ev_cpk_inr = Number((ev_cost_inr / Math.max(corridor_km, 1)).toFixed(2));\n\nconst cost_savings_inr = Number((ice_cost_inr - ev_cost_inr).toFixed(2));\nconst cost_savings_pct = Number(((cost_savings_inr / Math.max(ice_cost_inr, 1)) * 100).toFixed(2));\n\nconst ice_wtw_co2_kg = Number((diesel_liters * 3.24).toFixed(2));\nconst ev_kwh_per_km_co2 = 0.70 * (1.0 + 0.01 * traffic);\nconst ev_grid_wtw_co2_kg = Number((corridor_km * ev_kwh_per_km_co2 * 0.675).toFixed(2));\nconst ev_solar_wtw_co2_kg = Number((ev_grid_wtw_co2_kg * 0.50).toFixed(2));\nconst co2_saved_grid_kg = Number((ice_wtw_co2_kg - ev_grid_wtw_co2_kg).toFixed(2));\nconst co2_saved_grid_pct = Number(((co2_saved_grid_kg / Math.max(ice_wtw_co2_kg, 0.01)) * 100).toFixed(2));\n\nconst ev_feasible = corridor_km <= 280.0;\nconst ev_feasibility_status = ev_feasible\n  ? 'EV-ELIGIBLE (<=280 km)'\n  : 'ICE-CONSTRAINED (>280 km \u2014 Needs Highway Charging Hub)';\n\nlet severity_level = 'NORMAL';\nif (brent_regime === 'CRITICAL') {\n  severity_level = 'CRITICAL';\n} else if (brent_regime === 'ELEVATED' || dataset_risk_class.toLowerCase() === 'high risk') {\n  severity_level = 'ELEVATED';\n}\n\nconst requires_email_alert = (severity_level === 'CRITICAL' || severity_level === 'ELEVATED');\n\nreturn [{\n  json: {\n    shipment_id,\n    corridor_name,\n    corridor_km,\n    fuel_consumption_rate_lph: lph,\n    traffic_congestion_level: traffic,\n    delay_probability: delay_prob,\n    delay_probability_pct: Number((delay_prob * 100).toFixed(1)),\n    disruption_likelihood_score: disruption,\n    dataset_risk_class,\n    brent_crude_usd: brent,\n    usd_inr_rate: usdinr,\n    brent_regime,\n    diesel_inr_per_l,\n    diesel_surcharge_pct,\n    ice_cost_inr,\n    ice_cpk_inr,\n    ev_cost_inr,\n    ev_cpk_inr,\n    cost_savings_inr,\n    cost_savings_pct,\n    ice_wtw_co2_kg,\n    ev_grid_wtw_co2_kg,\n    ev_solar_wtw_co2_kg,\n    co2_saved_grid_kg,\n    co2_saved_grid_pct,\n    ev_feasible,\n    ev_feasibility_status,\n    severity_level,\n    requires_email_alert\n  }\n}];"
+      },
+      "id": "stage2-scorer",
+      "name": "Stage 2: ICE vs EV Cost, CO2 & Risk Scorer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this Indian logistics shipment and produce the structured Control Tower decision:\nShipment ID: {{ $json.shipment_id }}\nCorridor: {{ $json.corridor_name }} ({{ $json.corridor_km }} km)\nEV Feasibility: {{ $json.ev_feasibility_status }}\nMacro Regime: Brent USD {{ $json.brent_crude_usd }}/bbl ({{ $json.brent_regime }}), USD/INR Rs {{ $json.usd_inr_rate }}, Diesel Surcharge +{{ $json.diesel_surcharge_pct }}%\nTelemetry: Risk Class={{ $json.dataset_risk_class }}, Delay Prob={{ $json.delay_probability_pct }}%, Disruption Score={{ $json.disruption_likelihood_score }}, Traffic={{ $json.traffic_congestion_level }}/10\nEconomics (INR): ICE Rs {{ $json.ice_cost_inr }} (Rs {{ $json.ice_cpk_inr }}/km) vs EV Rs {{ $json.ev_cost_inr }} (Rs {{ $json.ev_cpk_inr }}/km) | Savings: Rs {{ $json.cost_savings_inr }} ({{ $json.cost_savings_pct }}%)\nWTW CO2 (kg): ICE {{ $json.ice_wtw_co2_kg }} kg vs Grid EV {{ $json.ev_grid_wtw_co2_kg }} kg (Solar Hub EV {{ $json.ev_solar_wtw_co2_kg }} kg) | Grid Savings: {{ $json.co2_saved_grid_kg }} kg ({{ $json.co2_saved_grid_pct }}%)\nAssigned Severity: {{ $json.severity_level }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an Indian Supply Chain Analytics & Fleet Electrification Control Tower AI Agent supporting MBA542B (CHRIST University Delhi NCR). Evaluate the verified shipment KPIs and EFTSA macro regime (Brent trigger bands: <$85 Normal, $85-$110 Elevated, >$110 Critical; BPCL 2.65x crude risk vs. M&M; PM E-DRIVE Rs 11,900 Cr commercial EV subsidy). Never invent or alter any numbers provided in the user input. Base every cost, distance, and CO2 figure strictly on the provided JSON. Decide recommended_fleet_mode using these strict rules: (1) If ev_feasible is true and severity_level is CRITICAL or ELEVATED -> CONVERT_TO_EV; (2) If ev_feasible is false -> RETAIN_ICE_WITH_CONSOLIDATION_AND_SURCHARGE (and recommend phased highway charging hub relay); (3) If ev_feasible is true and severity_level is NORMAL -> STANDARD_EV_DISPATCH. Return ONLY valid JSON matching the structured output parser schema."
+        }
+      },
+      "id": "stage3-agent",
+      "name": "Stage 3: SCA Control Tower AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        820,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "id": "stage3-gemini",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        760,
+        620
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"severity_level\": \"CRITICAL\",\n  \"recommended_fleet_mode\": \"CONVERT_TO_EV\",\n  \"dynamic_pricing_action\": \"Lock EV grid tariff at Rs 10.50/kWh and waive +35% diesel fuel surcharge\",\n  \"risk_diagnosis\": \"Brent crude at USD 115/bbl triggers a +35% diesel surcharge on a high-disruption corridor, making ICE dispatch margin-erosive.\",\n  \"shifting_vs_not_shifting_verdict\": \"Shifting this 210 km lane to EV saves Rs 2,500+ per trip and cuts WTW CO2 by ~30% compared to staying on diesel.\",\n  \"mitigation_checklist\": [\n    \"Reassign shipment to depot-charged MCV EV before dispatch window.\",\n    \"Pre-book opportunity charging bay at destination hub.\",\n    \"Update shipper invoice to fixed green-tariff pricing without diesel surcharge.\"\n  ],\n  \"executive_email_subject\": \"[CRITICAL | Brent $115] IND-SHP-10007 \\u2014 Immediate EV Diversion Required\",\n  \"executive_summary\": \"Critical crude shock detected on Delhi NCR -> Agra (210 km). Immediate EV conversion avoids +35% diesel surcharge and reduces WTW CO2.\"\n}"
+      },
+      "id": "stage3-parser",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        980,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const kpi = $('Stage 2: ICE vs EV Cost, CO2 & Risk Scorer').first().json;\nconst aiRaw = $input.first().json;\nconst ai = aiRaw.output || aiRaw;\n\nconst badgeColors = {\n  CRITICAL: '#B8332A',\n  ELEVATED: '#C99700',\n  NORMAL: '#1B7F5C'\n};\nconst badgeColor = badgeColors[kpi.severity_level] || '#0B2545';\nconst istTime = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });\n\nconst checklistHtml = Array.isArray(ai.mitigation_checklist)\n  ? ai.mitigation_checklist.map(item => `<li style=\"margin-bottom:6px;\">${item}</li>`).join('')\n  : '';\n\nconst email_html = `\n<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;border:1px solid #d9e2ec;border-radius:8px;overflow:hidden;\">\n  <div style=\"background:#0B2545;color:#ffffff;padding:20px 24px;border-bottom:4px solid #C99700;\">\n    <div style=\"font-size:11px;letter-spacing:1.2px;color:#C99700;font-weight:bold;\">MBA542B SUPPLY CHAIN ANALYTICS \u2014 AGENTIC AI CONTROL TOWER</div>\n    <h2 style=\"margin:6px 0 0 0;font-size:20px;\">Indian Fleet Electrification & Crude Risk Alert</h2>\n  </div>\n  <div style=\"padding:20px 24px;color:#102a43;\">\n    <p style=\"margin:0 0 14px 0;\">\n      <span style=\"display:inline-block;background:${badgeColor};color:#ffffff;padding:4px 10px;border-radius:4px;font-weight:bold;font-size:12px;\">SEVERITY: ${kpi.severity_level}</span>\n      <span style=\"margin-left:10px;font-size:12px;color:#486581;\"><strong>Shipment:</strong> ${kpi.shipment_id} | <strong>Timestamp (IST):</strong> ${istTime}</span>\n    </p>\n    <p style=\"line-height:1.5;font-size:14px;\"><strong>Executive Summary:</strong> ${ai.executive_summary || ''}</p>\n    <table style=\"width:100%;border-collapse:collapse;margin:16px 0;font-size:13px;\">\n      <thead>\n        <tr style=\"background:#f0f4f8;text-align:left;\">\n          <th style=\"padding:9px;border:1px solid #d9e2ec;width:30%;\">Metric</th>\n          <th style=\"padding:9px;border:1px solid #d9e2ec;\">Verified Value</th>\n        </tr>\n      </thead>\n      <tbody>\n        <tr><td style=\"padding:8px;border:1px solid #d9e2ec;\">Corridor & Distance</td><td style=\"padding:8px;border:1px solid #d9e2ec;\">${kpi.corridor_name} (${kpi.corridor_km} km)</td></tr>\n        <tr><td style=\"padding:8px;border:1px solid #d9e2ec;\">EV Range Feasibility</td><td style=\"padding:8px;border:1px solid #d9e2ec;\"><strong>${kpi.ev_feasibility_status}</strong></td></tr>\n        <tr><td style=\"padding:8px;border:1px solid #d9e2ec;\">Macro Regime (EFTSA Bridge)</td><td style=\"padding:8px;border:1px solid #d9e2ec;\">Brent $${kpi.brent_crude_usd}/bbl (${kpi.brent_regime}) | USD/INR \u20b9${kpi.usd_inr_rate} | Diesel Surcharge +${kpi.diesel_surcharge_pct}%</td></tr>\n        <tr><td style=\"padding:8px;border:1px solid #d9e2ec;\">ICE vs. EV Trip Cost (INR)</td><td style=\"padding:8px;border:1px solid #d9e2ec;\">ICE \u20b9${kpi.ice_cost_inr} (\u20b9${kpi.ice_cpk_inr}/km) vs. EV \u20b9${kpi.ev_cost_inr} (\u20b9${kpi.ev_cpk_inr}/km) \u2014 <strong>Saves \u20b9${kpi.cost_savings_inr} (${kpi.cost_savings_pct}%)</strong></td></tr>\n        <tr><td style=\"padding:8px;border:1px solid #d9e2ec;\">WTW CO2 Impact (Grid EV)</td><td style=\"padding:8px;border:1px solid #d9e2ec;\">ICE ${kpi.ice_wtw_co2_kg} kg vs. EV ${kpi.ev_grid_wtw_co2_kg} kg \u2014 <strong>Saves ${kpi.co2_saved_grid_kg} kg (${kpi.co2_saved_grid_pct}%)</strong></td></tr>\n        <tr><td style=\"padding:8px;border:1px solid #d9e2ec;\">AI Fleet Allocation Decision</td><td style=\"padding:8px;border:1px solid #d9e2ec;\"><strong>${ai.recommended_fleet_mode || ''}</strong></td></tr>\n        <tr><td style=\"padding:8px;border:1px solid #d9e2ec;\">Dynamic Pricing Action</td><td style=\"padding:8px;border:1px solid #d9e2ec;\">${ai.dynamic_pricing_action || ''}</td></tr>\n      </tbody>\n    </table>\n    <div style=\"border-left:4px solid #0B2545;padding-left:12px;margin:14px 0;font-size:13px;\">\n      <p style=\"margin:0 0 6px 0;\"><strong>Risk Diagnosis:</strong> ${ai.risk_diagnosis || ''}</p>\n      <p style=\"margin:0;\"><strong>Q6 Shifting Verdict:</strong> ${ai.shifting_vs_not_shifting_verdict || ''}</p>\n    </div>\n    <h4 style=\"margin:14px 0 6px 0;font-size:13px;color:#0B2545;\">Actionable Mitigation Checklist</h4>\n    <ul style=\"margin:0;padding-left:20px;font-size:13px;\">${checklistHtml}</ul>\n  </div>\n</div>`;\n\nreturn [{\n  json: {\n    ...kpi,\n    ai_decision: ai,\n    email_subject: ai.executive_email_subject || `[${kpi.severity_level}] Control Tower Alert \u2014 ${kpi.shipment_id}`,\n    email_html\n  }\n}];"
+      },
+      "id": "stage4a-merge",
+      "name": "Stage 4a: Merge KPIs & Format HTML Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "alert-gate",
+              "leftValue": "={{ $json.requires_email_alert }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "stage4b-if",
+      "name": "Stage 4b: Alert Required? (IF)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_ALERT_EMAIL@example.com",
+        "subject": "={{ $json.email_subject }}",
+        "message": "={{ $json.email_html }}",
+        "options": {}
+      },
+      "id": "stage5a-gmail",
+      "name": "Stage 5a: Gmail Executive Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1700,
+        260
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_GMAIL_OAUTH2_ID",
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ALERT_EMAIL_SENT', email_alert_sent: true, shipment_id: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.shipment_id, severity_level: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.severity_level, brent_regime: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.brent_regime, ev_feasible: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.ev_feasible, ice_cost_inr: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.ice_cost_inr, ev_cost_inr: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.ev_cost_inr, cost_savings_inr: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.cost_savings_inr, co2_saved_grid_kg: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.co2_saved_grid_kg, ai_decision: $('Stage 4a: Merge KPIs & Format HTML Alert').first().json.ai_decision }) }}",
+        "options": {}
+      },
+      "id": "stage5a-respond",
+      "name": "Stage 5a: Respond (Alert Sent)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1960,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'LOGGED_NO_ALERT_REQUIRED', email_alert_sent: false, shipment_id: $json.shipment_id, severity_level: $json.severity_level, brent_regime: $json.brent_regime, ev_feasible: $json.ev_feasible, ice_cost_inr: $json.ice_cost_inr, ev_cost_inr: $json.ev_cost_inr, cost_savings_inr: $json.cost_savings_inr, co2_saved_grid_kg: $json.co2_saved_grid_kg, ai_decision: $json.ai_decision }) }}",
+        "options": {}
+      },
+      "id": "stage5b-respond",
+      "name": "Stage 5b: Respond (Normal Audit Log)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1700,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Stage 1: Webhook Trigger (Shipment Intake)": {
+      "main": [
+        [
+          {
+            "node": "Stage 2: ICE vs EV Cost, CO2 & Risk Scorer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage 2: ICE vs EV Cost, CO2 & Risk Scorer": {
+      "main": [
+        [
+          {
+            "node": "Stage 3: SCA Control Tower AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Stage 3: SCA Control Tower AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Stage 3: SCA Control Tower AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage 3: SCA Control Tower AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Stage 4a: Merge KPIs & Format HTML Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage 4a: Merge KPIs & Format HTML Alert": {
+      "main": [
+        [
+          {
+            "node": "Stage 4b: Alert Required? (IF)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage 4b: Alert Required? (IF)": {
+      "main": [
+        [
+          {
+            "node": "Stage 5a: Gmail Executive Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stage 5b: Respond (Normal Audit Log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage 5a: Gmail Executive Alert": {
+      "main": [
+        [
+          {
+            "node": "Stage 5a: Respond (Alert Sent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

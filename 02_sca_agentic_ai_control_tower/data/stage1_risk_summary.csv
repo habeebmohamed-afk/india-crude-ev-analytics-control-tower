@@ -1,0 +1,4 @@
+risk_classification,Shipments,Share_Pct,Avg_Delay_Prob,Avg_Corridor_km,EV_Feasible_Pct
+High Risk,23944,74.67,0.699,361.974,43.83
+Low Risk,3110,9.7,0.707,364.138,43.12
+Moderate Risk,5011,15.63,0.696,363.206,43.94

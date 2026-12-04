@@ -1,0 +1,41 @@
+{
+  "test_A_critical_ev_eligible": {
+    "scenario_label": "Test A: Critical USD 115 Brent Shock on EV-Eligible Corridor",
+    "shipment_id": "IND-SHP-10007",
+    "corridor_name": "Delhi NCR -> Agra Mid-Mile",
+    "corridor_km": 210.0,
+    "fuel_consumption_rate_lph": 5.78,
+    "traffic_congestion_level": 8.75,
+    "delay_probability": 0.061,
+    "disruption_likelihood_score": 0.999,
+    "dataset_risk_class": "High Risk",
+    "brent_crude_usd": 115.0,
+    "usd_inr_rate": 93.8
+  },
+  "test_B_elevated_longhaul_ice": {
+    "scenario_label": "Test B: Current USD 95.33 Regime on Long-Haul ICE Corridor",
+    "shipment_id": "IND-SHP-10005",
+    "corridor_name": "Mumbai -> Hyderabad Interstate",
+    "corridor_km": 667.2,
+    "fuel_consumption_rate_lph": 5.0,
+    "traffic_congestion_level": 8.0,
+    "delay_probability": 0.991,
+    "disruption_likelihood_score": 0.912,
+    "dataset_risk_class": "High Risk",
+    "brent_crude_usd": 95.33,
+    "usd_inr_rate": 92.53
+  },
+  "test_C_normal_low_risk": {
+    "scenario_label": "Test C: Normal USD 80 Regime on Low-Risk Corridor (No Critical Alert)",
+    "shipment_id": "IND-SHP-10078",
+    "corridor_name": "Bengaluru -> Mysuru Mid-Mile",
+    "corridor_km": 158.6,
+    "fuel_consumption_rate_lph": 9.52,
+    "traffic_congestion_level": 3.95,
+    "delay_probability": 0.583,
+    "disruption_likelihood_score": 0.075,
+    "dataset_risk_class": "Low Risk",
+    "brent_crude_usd": 80.0,
+    "usd_inr_rate": 90.5
+  }
+}

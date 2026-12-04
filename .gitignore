@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Jupyter & Colab
+.ipynb_checkpoints/
+
+# Environment & Secrets (NEVER commit API keys or live credentials)
+.env
+.env.local
+*.pem
+*credentials*.json
+*secret*.json
+
+# macOS & OS artifacts
+.DS_Store
+Thumbs.db
+
+# Large raw datasets (download directly from Kaggle)
+**/raw_kaggle_*.csv
+dynamic_supply_chain_logistics_dataset.csv
+
+# Private viva / exam notes
+*VivaDefense*.pdf
+*viva_qa*.md
